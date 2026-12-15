@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shortly — Distributed URL Shortener</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #131a2e;
+      --border: #253052;
+      --text: #e6ebf5;
+      --muted: #93a1c2;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --ok: #10b981;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #17203d 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 760px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+    h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.95rem; margin-top: 0.35rem; }
+    .docs-link {
+      color: var(--text); text-decoration: none; font-size: 0.85rem;
+      border: 1px solid var(--border); padding: 0.45rem 0.85rem; border-radius: 8px;
+    }
+    .docs-link:hover { border-color: var(--accent); }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 1.5rem; margin-bottom: 1.25rem;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.35rem; }
+    input, select {
+      width: 100%; padding: 0.7rem 0.85rem; border-radius: 8px;
+      border: 1px solid var(--border); background: #0d1324; color: var(--text);
+      font-size: 0.95rem; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; margin-top: 0.9rem; }
+    @media (max-width: 600px) { .row { grid-template-columns: 1fr; } }
+    button {
+      margin-top: 1rem; width: 100%; padding: 0.8rem; border: none; border-radius: 8px;
+      background: var(--accent); color: white; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    .result {
+      margin-top: 1rem; padding: 0.9rem 1rem; border-radius: 8px;
+      background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35);
+      display: none; align-items: center; justify-content: space-between; gap: 0.75rem;
+    }
+    .result a { color: #34d399; font-weight: 600; word-break: break-all; }
+    .error {
+      margin-top: 1rem; padding: 0.8rem 1rem; border-radius: 8px;
+      background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5; display: none; font-size: 0.9rem;
+    }
+    .small-btn {
+      margin: 0; width: auto; padding: 0.45rem 0.75rem; font-size: 0.8rem;
+      background: #1f2a4a; border: 1px solid var(--border);
+    }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 1rem; }
+    .stat { background: #0d1324; border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem; }
+    .stat-val { font-size: 1.4rem; font-weight: 700; }
+    .stat-lbl { font-size: 0.78rem; color: var(--muted); margin-top: 0.2rem; }
+    .inline-form { display: flex; gap: 0.6rem; }
+    .inline-form button { margin-top: 0; width: auto; padding: 0 1.25rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Shortly</h1>
+        <div class="subtitle">Distributed URL Shortener · FastAPI · PostgreSQL · Redis</div>
+      </div>
+      <a class="docs-link" href="/docs">API Docs</a>
+    </header>
+
+    <div class="card">
+      <form id="shorten-form">
+        <label for="url-input">Long URL</label>
+        <input id="url-input" type="url" placeholder="https://example.com/very/long/path" required />
+        <div class="row">
+          <div>
+            <label for="alias-input">Custom Alias (optional)</label>
+            <input id="alias-input" type="text" placeholder="my-link" minlength="3" maxlength="32" />
+          </div>
+          <div>
+            <label for="ttl-select">Expiration</label>
+            <select id="ttl-select">
+              <option value="">Never expires</option>
+              <option value="300">5 minutes</option>
+              <option value="3600">1 hour</option>
+              <option value="86400">24 hours</option>
+              <option value="604800">7 days</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit">Shorten URL</button>
+      </form>
+      <div id="shorten-result" class="result">
+        <div>
+          <div style="font-size:0.78rem;color:var(--muted)">Short URL ready</div>
+          <a id="short-link" href="#" target="_blank" rel="noopener"></a>
+        </div>
+        <button class="small-btn" type="button" id="copy-btn">Copy</button>
+      </div>
+      <div id="shorten-error" class="error"></div>
+    </div>
+
+    <div class="card">
+      <label for="analytics-code">Inspect Click Analytics</label>
+      <div class="inline-form">
+        <input id="analytics-code" type="text" placeholder="Enter short code (e.g. 6LAzf or my-link)" />
+        <button type="button" id="analytics-btn">Check</button>
+      </div>
+      <div id="analytics-error" class="error"></div>
+      <div id="analytics-panel" style="display:none;">
+        <div class="stats-grid">
+          <div class="stat"><div class="stat-val" id="stat-total">0</div><div class="stat-lbl">Total Clicks</div></div>
+          <div class="stat"><div class="stat-val" id="stat-24h">0</div><div class="stat-lbl">Last 24 Hours</div></div>
+          <div class="stat"><div class="stat-val" id="stat-7d">0</div><div class="stat-lbl">Last 7 Days</div></div>
+        </div>
+        <div style="margin-top:0.85rem;font-size:0.85rem;color:var(--muted)" id="stat-meta"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const shortenForm = document.getElementById("shorten-form");
+    const resultBox = document.getElementById("shorten-result");
+    const errorBox = document.getElementById("shorten-error");
+    const shortLink = document.getElementById("short-link");
+    const analyticsCode = document.getElementById("analytics-code");
+
+    shortenForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      resultBox.style.display = "none";
+      errorBox.style.display = "none";
+      const body = { url: document.getElementById("url-input").value.trim() };
+      const alias = document.getElementById("alias-input").value.trim();
+      const ttl = document.getElementById("ttl-select").value;
+      if (alias) body.custom_alias = alias;
+      if (ttl) body.expires_in_seconds = Number(ttl);
+
+      const res = await fetch("/api/v1/shorten", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errorBox.textContent = data.detail || "Failed to shorten URL";
+        errorBox.style.display = "block";
+        return;
+      }
+      shortLink.href = data.short_url;
+      shortLink.textContent = data.short_url;
+      analyticsCode.value = data.short_code;
+      resultBox.style.display = "flex";
+    });
+
+    document.getElementById("copy-btn").addEventListener("click", async () => {
+      await navigator.clipboard.writeText(shortLink.textContent);
+      document.getElementById("copy-btn").textContent = "Copied!";
+      setTimeout(() => (document.getElementById("copy-btn").textContent = "Copy"), 1500);
+    });
+
+    document.getElementById("analytics-btn").addEventListener("click", async () => {
+      const code = analyticsCode.value.trim();
+      const err = document.getElementById("analytics-error");
+      const panel = document.getElementById("analytics-panel");
+      err.style.display = "none";
+      panel.style.display = "none";
+      if (!code) return;
+
+      const res = await fetch(`/api/v1/analytics/${encodeURIComponent(code)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        err.textContent = data.detail || "Analytics unavailable";
+        err.style.display = "block";
+        return;
+      }
+      document.getElementById("stat-total").textContent = data.total_clicks;
+      document.getElementById("stat-24h").textContent = data.clicks_last_24h;
+      document.getElementById("stat-7d").textContent = data.clicks_last_7d;
+      document.getElementById("stat-meta").textContent =
+        `Target: ${data.original_url} · Status: ${data.is_expired ? "Expired/Inactive" : "Active"}`;
+      panel.style.display = "block";
+    });
+  </script>
+</body>
+</html>
