@@ -93,3 +93,11 @@ source .venv/bin/activate   # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 pytest -v
 ```
+
+## Standalone Local Dev Mode (Without Docker/Redis)
+
+```powershell
+$env:DATABASE_URL="sqlite+aiosqlite:///./shortener_dev.db"
+$env:REDIS_URL="memory://"
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+```
